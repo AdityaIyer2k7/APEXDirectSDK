@@ -2,6 +2,7 @@
 
 #include <iostream>
 
+#include "parser.hpp"
 #include "../errors.h"
 
 using namespace APEXDirectSDK::Gantry;
@@ -99,3 +100,113 @@ Transport::~Transport() {
   _command_queue = {};
   if (isConnected()) GenericTransport::disconnect();
 }
+
+std::string Transport::_id_motor(int moduleIdx) const {
+  return "a" + std::to_string(2*moduleIdx - 1);
+}
+
+std::string Transport::_id_encoder(int moduleIdx) const {
+  return "a" + std::to_string(2*moduleIdx);
+}
+
+// ============================================================================================
+
+// The below functions wrap Snap2motion commands
+
+int Transport::abort(int moduleIdx, int priority) {
+  return addCommand(_id_motor(moduleIdx) + " abt", priority);
+}
+
+int Transport::beginMoveBy(int moduleIdx, double positionRev, int priority) {
+  return addCommand(_id_motor(moduleIdx) + " bmb " + std::to_string(positionRev), priority);
+}
+
+int Transport::beginMoveTo(int moduleIdx, double positionRev, int priority) {
+  return addCommand(_id_motor(moduleIdx) + " bmt " + std::to_string(positionRev), priority);
+}
+
+int Transport::beginStop(int moduleIdx, int priority) {
+  return addCommand(_id_motor(moduleIdx) + " bst", priority);
+}
+
+int Transport::setInversion(int moduleIdx, bool civ, int priority) {
+  int ec0 = addCommand(_id_motor(moduleIdx) + " civ " + (civ ? "1" : "0"), priority);
+  int ec1 = addCommand(_id_encoder(moduleIdx) + " civ " + (civ ? "1" : "0"), priority);
+
+  return ec0 | ec1;
+}
+
+int Transport::getInversion(int moduleIdx, bool& civ, int priority) {
+  ResponseHandle rh;
+
+  addCommand(_id_motor(moduleIdx) + " civ", priority, &rh);
+  while (!rh.isReady()) {;}
+
+  std::string out;
+  int ec;
+  double value;
+
+  rh.read(out);
+  parseResponse(out, ec, value);
+  if (ec) return APEXDirectSDK::Errors::EC_WRAPPED | ec;
+  civ = bool(value);
+
+  return 0;
+}
+
+int Transport::setMtr(int moduleIdx, bool on, int priority) {
+  return addCommand(_id_motor(moduleIdx) + " mtr " + (on ? "1" : "0"), priority);
+}
+
+int Transport::setCurrent(int moduleIdx, double current, int priority) {
+  return addCommand(_id_motor(moduleIdx) + " amp " + std::to_string(current), priority);
+}
+
+int Transport::setActualPosition(int moduleIdx, double positionRev, int priority) {
+  int ec0 = addCommand(_id_motor(moduleIdx) + " acp " + std::to_string(positionRev), priority);
+  int ec1 = addCommand(_id_encoder(moduleIdx) + " acp " + std::to_string(positionRev), priority);
+  return ec0 | ec1;
+}
+
+int Transport::getActualPosition(int moduleIdx, double& mtrPositionRev, double& encPositionRev, int priority) {
+  ResponseHandle mtrResponse, encResponse;
+
+  addCommand(_id_encoder(moduleIdx) + " acp", priority, &mtrResponse);
+  addCommand(_id_motor(moduleIdx) + " acp", priority, &encResponse);
+
+  while (!encResponse.isReady() || !mtrResponse.isReady()) {;}
+
+  std::string out;
+  int ec;
+  double value;
+
+  mtrResponse.read(out);
+  parseResponse(out, ec, value);
+  if (ec) return APEXDirectSDK::Errors::EC_WRAPPED | ec;
+  mtrPositionRev = value;
+
+  encResponse.read(out);
+  parseResponse(out, ec, value);
+  if (ec) return APEXDirectSDK::Errors::EC_WRAPPED | ec;
+  encPositionRev = value;
+  
+  return 0;
+}
+
+int Transport::setCounts(int moduleIdx, int mtrCounts, int encCounts, int priority) {
+  int ec0 = addCommand(_id_motor(moduleIdx) + " cpu " + std::to_string(mtrCounts), priority);
+  int ec1 = addCommand(_id_encoder(moduleIdx) + " cpu " + std::to_string(encCounts), priority);
+  return ec0 | ec1;
+}
+
+int Transport::setSpeed(int moduleIdx, double speedRevps, int priority) {
+    return addCommand(_id_motor(moduleIdx) + " spd " + std::to_string(speedRevps), priority);
+
+}
+
+int Transport::setAccl(int moduleIdx, double acclRevps2, int priority) {
+  int ec0 = addCommand(_id_motor(moduleIdx) + " acl " + std::to_string(acclRevps2), priority);
+  int ec1 = addCommand(_id_motor(moduleIdx) + " dcl " + std::to_string(acclRevps2), priority);
+  return ec0 | ec1;
+}
+

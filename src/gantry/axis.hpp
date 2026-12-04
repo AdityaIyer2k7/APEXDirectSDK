@@ -7,24 +7,6 @@
 #include <yaml-cpp/yaml.h>
 #include <pybind11/pybind11.h>
 
-#define MAKE_GETTER_SETTER(T, prop) \
-  private: \
-    T _##prop; \
-  public: \
-    virtual T& get_##prop() { return _##prop; } \
-    virtual void set_##prop(T& to) { _##prop = to; }
-
-#define RUN_MACRO_ON_PROP_LIST(MACRO) \
-  MACRO(int, module_idx) \
-  MACRO(double, unit_per_rev) \
-  MACRO(double, spd_revps) \
-  MACRO(double, acl_revps2) \
-  MACRO(double, home_loc_rev) \
-  MACRO(double, bound_pos_rev) \
-  MACRO(double, bound_neg_rev) \
-  MACRO(bool, inverted) \
-  MACRO(bool, home_negative) /* This is *relative to* _inverted; only applies for hardstop homing */ \
-
 
 
 namespace py = pybind11;
@@ -41,11 +23,14 @@ namespace APEXDirectSDK::Gantry {
       int setCurrent(double current, int priority = 0);
       double getCurrent() const;
       // Movement
+      int getHomePosition(double& homePositionUnit);
+      int getPosition(double& encPositionUnit, double& mtrPositionUnit, int priority = 0);
+      int setPosition(double positionUnit, int priority = 0);
+      int setSpeed(double mtrSpeedUnitps, int priority = 0);
+      int setAccl(double mtrAcclUnitps2, int priority = 0);
       int moveTo(double toUnits, int priority = 0);
       int moveBy(double byUnits, int priority = 0);
       int stop(int priority = 127, bool abort = true);
-      int fetchCurrentLoc(double& encLocUnits, double& mtrLocUnits, int priority = 0);
-      int forceCurrentLoc(double locUnits, int priority = 0);
       // Stall
       int stallMonitorStart(double pollRateHz = 5, int priority = 127);
       int stallMonitorEnd();
@@ -55,29 +40,22 @@ namespace APEXDirectSDK::Gantry {
     private:
       // Config
       Transport* _transport;
-      std::string _id_motor() const;
-      std::string _id_encoder() const;
-      int _send_to_mtr(std::string command, int priority = 0);
-      int _send_to_enc(std::string command, int priority = 0);
-      int _send_to_both(std::string command, int priority = 0);
+      int _module_idx = 1;
       bool _configured = false;
       bool _motor_on = false;
       double _current = 0;
+      double _unit_per_rev = 1;
       // Movement
       bool _homed = false;
-      int _fetchCurrentLocRaw(double& encLocRevs, double& mtrLocRevs, int priority = 0);
-      int _forceCurrentLocRaw(double locRevs, int priority = 0);
+      bool _inverted = false;
+      double _home_position_unit = 0;
+      double _bound_pos_rev = 0;
+      double _bound_neg_rev = 0;
       // Stall
       double _stall_poll_rate_hz = 5;
       std::atomic<bool> _stall_thread_running = false;
       std::atomic<bool> _stalled = false;
       std::thread _stall_thread;
       void _stallMonitorLoop(int priority);
-      RUN_MACRO_ON_PROP_LIST(MAKE_GETTER_SETTER);
   };
 } // namespace APEXDirectSDK::Gantry
-
-#ifndef KEEP_MACROS_axishpp
-  #undef MAKE_GETTER_SETTER
-  #undef RUN_MACRO_ON_PROP_LIST
-#endif
